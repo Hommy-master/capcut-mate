@@ -240,6 +240,8 @@ async def add_captions(acr: AddCaptionsRequest) -> AddCaptionsResponse:
         letter_spacing=acr.letter_spacing,
         line_spacing=acr.line_spacing,
         line_max_width=acr.line_max_width,
+        fixed_width=acr.fixed_width,
+        auto_wrapping=acr.auto_wrapping,
         scale_x=acr.scale_x,
         scale_y=acr.scale_y,
         transform_x=acr.transform_x,

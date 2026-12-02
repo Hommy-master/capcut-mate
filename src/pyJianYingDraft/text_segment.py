@@ -528,6 +528,12 @@ class TextSegment(VisualSegment):
         self.extra_styles = []
         # 为 True 时 export 使用 extra_styles 作为完整 styles（互不重叠分区），不再叠加全量 base_style
         self.use_extra_styles_only = False
+        # 文本固定宽度（像素）；-1 表示自动宽度。参考草稿用它控制单行/换行。
+        self.fixed_width = -1.0
+        self.fixed_height = -1.0
+        # None：沿用 style.auto_wrapping；True/False：显式覆盖草稿的
+        # force_apply_line_max_width。
+        self.force_apply_line_max_width = None
 
         # 剪映文本片段的 extra_material_refs 指向 sticker_animation，而非 speed
         self.animations_instance = SegmentAnimations()
@@ -540,6 +546,9 @@ class TextSegment(VisualSegment):
                           border=deepcopy(template.border), background=deepcopy(template.background),
                           shadow=deepcopy(template.shadow))
         new_segment.font = deepcopy(template.font)
+        new_segment.fixed_width = template.fixed_width
+        new_segment.fixed_height = template.fixed_height
+        new_segment.force_apply_line_max_width = template.force_apply_line_max_width
 
         # 处理动画等
         if template.animations_instance:
@@ -908,8 +917,8 @@ class TextSegment(VisualSegment):
             "check_flag": check_flag,
             "combo_info": {"text_templates": []},
             "content": json.dumps(content_json, ensure_ascii=False),
-            "fixed_height": -1.0,
-            "fixed_width": -1.0,
+            "fixed_height": float(self.fixed_height),
+            "fixed_width": float(self.fixed_width),
             "font_category_id": "",
             "font_category_name": "",
             "font_id": "",
@@ -922,7 +931,7 @@ class TextSegment(VisualSegment):
             "font_title": "none",
             "font_url": "",
             "fonts": fonts_list,
-            "force_apply_line_max_width": bool(self.style.auto_wrapping),
+            "force_apply_line_max_width": (bool(self.style.auto_wrapping) if self.force_apply_line_max_width is None else bool(self.force_apply_line_max_width)),
             "global_alpha": self.style.alpha,
             "group_id": "",
             "has_shadow": bool(self.shadow or has_style_shadows),

@@ -143,6 +143,8 @@ def add_captions(
     letter_spacing: Optional[float] = None,
     line_spacing: Optional[float] = None,
     line_max_width: float = 0.82,
+    fixed_width: Optional[float] = None,
+    auto_wrapping: Optional[bool] = None,
     scale_x: float = 1.0,
     scale_y: float = 1.0,
     transform_x: float = 0.0,
@@ -287,6 +289,8 @@ def add_captions(
                     letter_spacing=letter_spacing,
                     line_spacing=line_spacing,
                     line_max_width=line_max_width,
+                    fixed_width=fixed_width,
+                    auto_wrapping=auto_wrapping,
                     scale_x=scale_x,
                     scale_y=scale_y,
                     transform_x=transform_x,
@@ -351,6 +355,8 @@ async def add_captions_async(
     letter_spacing: Optional[float] = None,
     line_spacing: Optional[float] = None,
     line_max_width: float = 0.82,
+    fixed_width: Optional[float] = None,
+    auto_wrapping: Optional[bool] = None,
     scale_x: float = 1.0,
     scale_y: float = 1.0,
     transform_x: float = 0.0,
@@ -459,6 +465,8 @@ async def add_captions_async(
             letter_spacing=letter_spacing,
             line_spacing=line_spacing,
             line_max_width=line_max_width,
+            fixed_width=fixed_width,
+            auto_wrapping=auto_wrapping,
             scale_x=scale_x,
             scale_y=scale_y,
             transform_x=transform_x,
@@ -497,6 +505,8 @@ def add_caption_to_draft(
     letter_spacing: Optional[float] = None,
     line_spacing: Optional[float] = None,
     line_max_width: float = 0.82,
+    fixed_width: Optional[float] = None,
+    auto_wrapping: Optional[bool] = None,
     scale_x: float = 1.0,
     scale_y: float = 1.0,
     transform_x: float = 0.0,
@@ -694,6 +704,11 @@ def add_caption_to_draft(
             font_size_value = float(caption['font_size'])
         
         # 创建TextStyle对象
+        auto_wrapping_value = caption.get("auto_wrapping", auto_wrapping)
+        if auto_wrapping_value is None:
+            auto_wrapping_value = True  # 字幕默认开启自动换行
+        fixed_width_value = caption.get("fixed_width", fixed_width)
+        force_apply_value = caption.get("force_apply_line_max_width", None)
         text_style = TextStyle(
             size=font_size_value,
             color=rgb_color,
@@ -702,7 +717,7 @@ def add_caption_to_draft(
             vertical=is_vertical,
             letter_spacing=int(letter_spacing) if letter_spacing is not None else 0,
             line_spacing=int(line_spacing) if line_spacing is not None else 0,
-            auto_wrapping=True,  # 字幕默认开启自动换行
+            auto_wrapping=bool(auto_wrapping_value),
             max_line_width=line_max_width,
             underline=underline,
             italic=italic,
@@ -803,7 +818,21 @@ def add_caption_to_draft(
             clip_settings=clip_settings
         )
         
-        logger.info(f"Created text segment, material_id: {text_segment.material_id}")
+        if fixed_width_value is not None:
+            try:
+                text_segment.fixed_width = float(fixed_width_value)
+            except (TypeError, ValueError):
+                logger.warning(
+                    f"Invalid fixed_width value: {fixed_width_value!r}, keeping auto width"
+                )
+        if force_apply_value is not None:
+            text_segment.force_apply_line_max_width = bool(force_apply_value)
+        logger.info(
+            f"Created text segment, material_id: {text_segment.material_id}, "
+            f"fixed_width: {text_segment.fixed_width}, "
+            f"auto_wrapping: {text_style.auto_wrapping}, "
+            f"force_apply_line_max_width: {text_segment.force_apply_line_max_width}"
+        )
         logger.info(f"Text segment details - start: {caption['start']}, duration: {caption_duration}, text: {caption['text'][:50]}")
 
         # 10. 处理花字效果
@@ -1400,6 +1429,9 @@ def parse_captions_data(json_str: str) -> List[Dict[str, Any]]:
             "keyword_has_shadow": bool(item.get("keyword_has_shadow", False)),
             "keyword_shadow_info": _normalize_keyword_shadow_info(item.get("keyword_shadow_info")),
             "font_size": item.get("font_size", None),
+            "fixed_width": item.get("fixed_width", None),
+            "auto_wrapping": item.get("auto_wrapping", None),
+            "force_apply_line_max_width": item.get("force_apply_line_max_width", None),
             "in_animation": item.get("in_animation", None),
             "out_animation": item.get("out_animation", None),
             "loop_animation": item.get("loop_animation", None),

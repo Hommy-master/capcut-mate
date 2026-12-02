@@ -68,6 +68,14 @@ class AddCaptionsRequest(BaseModel):
         le=1.0,
         description="每行最大行宽占屏幕宽度比例，取值范围为[0, 1]，默认 0.82",
     )
+    fixed_width: Optional[float] = Field(
+        default=None,
+        description="文本固定宽度（像素）；不传保持剪映自动宽度 -1",
+    )
+    auto_wrapping: Optional[bool] = Field(
+        default=None,
+        description="是否自动换行；不传保持默认开启",
+    )
     scale_x: float = Field(default=1.0, description="水平缩放")
     scale_y: float = Field(default=1.0, description="垂直缩放")
     transform_x: float = Field(default=0.0, description="水平位移")
@@ -118,6 +126,18 @@ class CaptionItem(BaseModel):
     keyword_has_shadow: bool = Field(default=False, description="是否启用关键词阴影")
     keyword_shadow_info: Optional[ShadowInfo] = Field(default=None, description="关键词阴影参数")
     font_size: int = Field(default=15, ge=1, description="文本字体大小")
+    fixed_width: Optional[float] = Field(
+        default=None,
+        description="本条字幕的固定宽度（像素）；不传则用接口级 fixed_width",
+    )
+    auto_wrapping: Optional[bool] = Field(
+        default=None,
+        description="本条字幕是否自动换行；不传则用接口级 auto_wrapping",
+    )
+    force_apply_line_max_width: Optional[bool] = Field(
+        default=None,
+        description="本条字幕是否强制应用 line_max_width；不传则跟随 auto_wrapping",
+    )
     in_animation: Optional[str] = Field(default=None, description="入场动画")
     out_animation: Optional[str] = Field(default=None, description="出场动画")
     loop_animation: Optional[str] = Field(default=None, description="循环动画")
