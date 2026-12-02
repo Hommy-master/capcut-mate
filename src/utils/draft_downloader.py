@@ -16,10 +16,12 @@ from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, urljoin
 from typing import Callable, Generator, Optional, Dict, Any, List, Tuple
 from src.utils.logger import logger
 from src.utils.deferred_delete import dequeue_path
+from src.utils.path_safety import is_safe_file_component, is_within_directory
+from src.utils.url_safety import UnsafeUrlError, validate_public_http_url
 from exceptions import CustomError
 import config
 
@@ -94,6 +96,49 @@ class _DownloadCancelled(DraftDownloadAbort):
 def _raise_if_cancelled(abort_event: Optional[threading.Event]) -> None:
     if abort_event is not None and abort_event.is_set():
         raise _DownloadCancelled()
+
+
+# 远程素材（草稿 JSON 中的 http(s) URL）下载：只允许公网地址，重定向逐跳校验。
+_REDIRECT_HTTP_STATUSES = frozenset({301, 302, 303, 307, 308})
+_MAX_REMOTE_REDIRECTS = 5
+
+
+def _ensure_public_remote_url(url: str) -> None:
+    """远程素材 URL 必须指向公网地址；DNS 解析失败交给实际请求重试链路。"""
+    try:
+        validate_public_http_url(url, require_resolvable=False)
+    except UnsafeUrlError as exc:
+        logger.warning(f"Blocked remote material URL: {url}, reason: {exc}")
+        _abort(
+            DraftDownloadFailureKind.RESOURCE_UNAVAILABLE,
+            detail=f"remote URL not allowed: {exc}",
+            url=url,
+        )
+
+
+def _get_remote_url(url: str, **kwargs) -> requests.Response:
+    """请求用户提供的远程素材 URL，手动跟随重定向并逐跳做公网校验。
+
+    requests.get 默认自动跟随重定向，会绕过入口处的地址校验；这里关闭自动
+    跟随，每一跳先校验再把 Location 拼成绝对地址。
+    """
+    current = _normalize_http_url(url)
+    for _ in range(_MAX_REMOTE_REDIRECTS + 1):
+        _ensure_public_remote_url(current)
+        response = _http_get(current, allow_redirects=False, **kwargs)
+        if response.status_code not in _REDIRECT_HTTP_STATUSES:
+            return response
+        location = response.headers.get("Location")
+        if not location:
+            return response
+        response.close()
+        current = urljoin(current, location)
+
+    _abort(
+        DraftDownloadFailureKind.RESOURCE_UNAVAILABLE,
+        detail="too many redirects",
+        url=url,
+    )
 
 
 def _run_parallel_downloads(
@@ -235,7 +280,21 @@ def verify_local_draft_ready(draft_id: str, save_path: Optional[str] = None) -> 
     """
     if save_path is None:
         save_path = config.DRAFT_SAVE_PATH
+    if not is_safe_file_component(draft_id):
+        return DraftDownloadResult(
+            ok=False,
+            kind=DraftDownloadFailureKind.RESOURCE_UNAVAILABLE,
+            detail="Invalid draft_id",
+            url=draft_id,
+        )
     target_dir = os.path.join(save_path, draft_id)
+    if not is_within_directory(save_path, target_dir):
+        return DraftDownloadResult(
+            ok=False,
+            kind=DraftDownloadFailureKind.RESOURCE_UNAVAILABLE,
+            detail="Draft directory escapes save path",
+            url=target_dir,
+        )
     if not os.path.isdir(target_dir):
         return DraftDownloadResult(
             ok=False,
@@ -990,10 +1049,19 @@ def _resolve_download_target_path(
                 break
     if draft_id_index != -1:
         rel_path_parts = path_parts[draft_id_index + 1:]
-        rel_path = os.path.join(*rel_path_parts)
     else:
-        rel_path = os.path.join(*path_parts[1:])
-    full_file_path = os.path.join(target_dir, rel_path)
+        rel_path_parts = path_parts[1:]
+    rel_path = os.path.join(*rel_path_parts) if rel_path_parts else ""
+
+    full_file_path = os.path.join(target_dir, rel_path) if rel_path else target_dir
+
+    # URL 路径里可能包含 ../、绝对路径或空路径，必须保证落盘位置仍在草稿目录内
+    if not rel_path or not is_within_directory(target_dir, full_file_path):
+        _abort(
+            DraftDownloadFailureKind.RESOURCE_UNAVAILABLE,
+            detail=f"unsafe file path in URL: {rel_path!r}",
+            url=file_url,
+        )
     return full_file_path, url_draft_id
 
 
@@ -1124,10 +1192,28 @@ def download_draft_with_result(
             url=draft_url,
         )
 
+    # draft_id 会直接参与本地目录拼接：必须是安全的单级路径组件，防止 ../ 逃逸
+    if not is_safe_file_component(draft_id):
+        logger.error(f"Invalid draft_id in URL: {draft_id!r}")
+        return DraftDownloadResult(
+            ok=False,
+            kind=DraftDownloadFailureKind.RESOURCE_UNAVAILABLE,
+            detail="Invalid draft_id in URL",
+            url=draft_url,
+        )
+
     if save_path is None:
         save_path = config.DRAFT_SAVE_PATH
 
     target_dir = os.path.join(save_path, draft_id)
+    if not is_within_directory(save_path, target_dir):
+        logger.error(f"Target directory escapes save path: {target_dir!r}")
+        return DraftDownloadResult(
+            ok=False,
+            kind=DraftDownloadFailureKind.RESOURCE_UNAVAILABLE,
+            detail="Target directory escapes save path",
+            url=draft_url,
+        )
 
     # 同一草稿串行下载（不同 draft_url 可能指向同一 draft_id），
     # 全局最多 3 个草稿同时进入下载阶段。
@@ -1936,7 +2022,7 @@ def _download_remote_material_raising(
             if extra_headers:
                 get_kwargs["headers"] = extra_headers
 
-            response = _http_get(file_url, **get_kwargs)
+            response = _get_remote_url(file_url, **get_kwargs)
             if not _is_download_success_status(response.status_code, resume_from):
                 if response.status_code == 416:
                     bypass_cache = True
@@ -2005,6 +2091,12 @@ def _download_remote_material_raising(
                 )
                 filename = _build_material_filename(base_name, ext)
                 local_path = os.path.join(target_dir, "assets", sub_dir, filename)
+                if not is_within_directory(target_dir, local_path):
+                    _abort(
+                        DraftDownloadFailureKind.RESOURCE_UNAVAILABLE,
+                        detail=f"unsafe remote material path: {filename!r}",
+                        url=file_url,
+                    )
 
             append = response.status_code == 206 and resume_from > 0
             if resume_from > 0 and response.status_code == 200:
@@ -2136,7 +2228,7 @@ def _download_remote_file_raising(
             if extra_headers:
                 get_kwargs["headers"] = extra_headers
 
-            response = _http_get(file_url, **get_kwargs)
+            response = _get_remote_url(file_url, **get_kwargs)
             if not _is_download_success_status(response.status_code, resume_from):
                 if response.status_code == 416:
                     bypass_cache = True
@@ -2555,6 +2647,8 @@ def prepare_target_directory(save_path: str, draft_id: str) -> str:
         str: 目标目录路径
     """
     target_dir = os.path.join(save_path, draft_id)
+    if not is_within_directory(save_path, target_dir):
+        raise ValueError(f"draft_id escapes save path: {draft_id!r}")
     os.makedirs(target_dir, exist_ok=True)
     return target_dir
 
@@ -2621,8 +2715,11 @@ def get_file_path(response: requests.Response, target_dir: str, draft_id: str) -
         str: 完整的文件路径
     """
     filename = extract_filename_from_response(response, draft_id)
-    filename = sanitize_filename(filename)
-    return os.path.join(target_dir, filename)
+    filename = sanitize_filename(filename) or f"{sanitize_filename(str(draft_id)) or 'draft'}.draft"
+    file_path = os.path.join(target_dir, filename)
+    if not is_within_directory(target_dir, file_path):
+        raise ValueError(f"unsafe draft file name: {filename!r}")
+    return file_path
 
 
 def extract_filename_from_response(response: requests.Response, draft_id: str) -> str:
@@ -2658,15 +2755,15 @@ def sanitize_filename(filename: str) -> str:
     Returns:
         str: 清理后的文件名
     """
-    # 替换不安全的字符
-    unsafe_chars = ['<', '>', ':', '"', '|', '?', '*']
+    # 替换不安全的字符；路径分隔符也必须替换，避免 Content-Disposition 注入 ../ 穿越
+    unsafe_chars = ['<', '>', ':', '"', '|', '?', '*', '/', '\\']
     safe_filename = filename
     for char in unsafe_chars:
         safe_filename = safe_filename.replace(char, '_')
-    
-    # 移除开头和结尾的空格和点号
+
+    # 移除开头和结尾的空格和点号（同时消解 ".."）
     safe_filename = safe_filename.strip(' .')
-    
+
     return safe_filename
 
 

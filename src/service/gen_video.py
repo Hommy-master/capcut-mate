@@ -1,7 +1,9 @@
 from src.utils.logger import logger
 from src.utils.video_task_manager import task_manager
 from src.utils.points import get_user_points
+from src.utils.draft_id import is_valid_draft_id
 from exceptions import CustomException, CustomError
+from urllib.parse import urlparse
 import config
 
 
@@ -20,7 +22,11 @@ def gen_video(draft_url: str, apiKey: str = None) -> str:
         message: 响应消息
     """
     logger.info(f"gen_video called with draft_url: {draft_url}, apiKey provided: {apiKey is not None}")
-    
+
+    # 容忍复制粘贴带上的首尾空白，避免后续下载使用畸形 URL
+    if isinstance(draft_url, str):
+        draft_url = draft_url.strip()
+
     try:
         if config.ENABLE_APIKEY:
             if not apiKey:  # 未传或空字符串
@@ -57,20 +63,48 @@ def gen_video(draft_url: str, apiKey: str = None) -> str:
 
 def validate_draft_url(draft_url: str) -> None:
     """
-    验证草稿URL格式是否有效
-    
+    验证草稿URL格式是否有效。
+
+    除草稿 ID 格式外，还要求 URL 指向当前服务自身（与 config.DRAFT_URL 同源），
+    防止把任意地址传给服务端去下载（SSRF）。
+
     Args:
         draft_url: 草稿URL
-    
+
     Raises:
-        ValueError: 当URL格式无效时
+        ValueError: 当URL格式无效、draft_id 非法或域名不属于当前服务时
     """
     if not draft_url or not isinstance(draft_url, str):
         raise ValueError("草稿URL不能为空")
-    
+
+    parsed = urlparse(draft_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("草稿URL必须是 http(s) 地址")
+
     draft_id = extract_draft_id_from_url(draft_url)
-    if not draft_id:
-        raise ValueError("无法从URL中提取draft_id")
+    if not is_valid_draft_id(draft_id):
+        raise ValueError("无法从URL中提取合法的draft_id")
+
+    expected_origin = _url_origin(urlparse(config.DRAFT_URL))
+    if expected_origin is None or _url_origin(parsed) != expected_origin:
+        raise ValueError("草稿URL与当前服务的DRAFT_URL不一致")
+
+
+def _url_origin(parsed) -> tuple | None:
+    """返回 (scheme, host, port)，用于比较 URL 是否同源。"""
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        return None
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host:
+        return None
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    return scheme, host, port
 
 
 def extract_draft_id_from_url(draft_url: str) -> str:

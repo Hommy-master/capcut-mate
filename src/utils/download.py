@@ -5,6 +5,11 @@ import time
 from typing import Dict, Any, Optional
 from src.utils import helper
 from src.utils.logger import logger
+from src.utils.url_safety import (
+    SafeHTTPAdapter,
+    UnsafeUrlError,
+    validate_public_http_url,
+)
 from exceptions import CustomException, CustomError
 import config
 
@@ -62,11 +67,24 @@ def download(url: str, save_dir: str, limit: int = DEFAULT_FILE_SIZE_LIMIT,
     """
     # 兼容 Pydantic HttpUrl 等类型，避免切片/解析时下标报错
     url = str(url)
+
+    # 只允许 http(s) 且目标解析到公网地址，避免把本接口变成 SSRF 代理
+    try:
+        validate_public_http_url(url)
+    except UnsafeUrlError as exc:
+        logger.warning(f"Blocked download URL: {url}, reason: {exc}")
+        raise CustomException(CustomError.DOWNLOAD_FILE_FAILED, detail=f"URL不被允许: {exc}")
+
     # 初始化下载环境
     download_context = _prepare_download_context(url, save_dir, timeout)
-    
+
     # 执行带重试的下载流程
-    return _execute_download_with_retry(download_context, limit, retry)
+    try:
+        return _execute_download_with_retry(download_context, limit, retry)
+    except UnsafeUrlError as exc:
+        # 重定向到非公网地址时在这里兜底，避免把原始异常抛给上层
+        logger.warning(f"Blocked download redirect for URL: {url}, reason: {exc}")
+        raise CustomException(CustomError.DOWNLOAD_FILE_FAILED, detail=f"URL不被允许: {exc}") from exc
 
 def cleanup_temp_file(temp_file_path: Optional[str]) -> None:
     """
@@ -447,13 +465,41 @@ def _safe_remove_file(file_path: str) -> None:
         logger.warning(f"Failed to remove file {file_path}: {e}")
 
 
+def _close_response_and_session(response: Optional[requests.Response]) -> None:
+    """关闭响应以及下载器为它创建的 session。"""
+    if response is None:
+        return
+    try:
+        response.close()
+    except Exception:
+        pass
+    session = getattr(response, "_capcut_session", None)
+    if session is not None:
+        try:
+            session.close()
+        except Exception:
+            pass
+
+
+def _safe_head(url: str, **kwargs) -> requests.Response:
+    """使用挂载了 SafeHTTPAdapter 的 session 发起 HEAD；调用方负责关闭。"""
+    session = _create_optimized_session()
+    try:
+        response = session.head(url, **kwargs)
+    except Exception:
+        session.close()
+        raise
+    response._capcut_session = session
+    return response
+
+
 def _assess_network_quality(url: str) -> str:
     """
     评估网络质量（优化版）
-    
+
     Args:
         url: 测试URL
-    
+
     Returns:
         str: 网络质量 ('good', 'medium', 'poor')
     """
@@ -464,17 +510,17 @@ def _assess_network_quality(url: str) -> str:
         import urllib.parse
         parsed_url = urllib.parse.urlparse(url)
         test_url = f"{parsed_url.scheme}://{parsed_url.netloc}"
-        
+
         start_time = time.time()
-        # 使用较短的超时时间快速测试
-        response = requests.head(
+        # 使用较短的超时时间快速测试；重定向同样会经过 SafeHTTPAdapter 校验
+        response = _safe_head(
             test_url,
             timeout=(3, 5),  # 更短的超时测试
             headers={'User-Agent': DOWNLOAD_HEADERS['User-Agent']},
             allow_redirects=True
         )
         response_time = time.time() - start_time
-        
+
         # 根据响应时间判断网络质量
         if response_time < NETWORK_GOOD_THRESHOLD:
             logger.debug(f"Network quality: good ({response_time:.2f}s)")
@@ -485,16 +531,12 @@ def _assess_network_quality(url: str) -> str:
         else:
             logger.debug(f"Network quality: poor ({response_time:.2f}s)")
             return 'poor'
-            
+
     except Exception as e:
         logger.info(f"Failed to assess network quality, fallback to poor: {e}")
         return 'poor'  # 默认为较差的网络环境
     finally:
-        if response is not None:
-            try:
-                response.close()
-            except Exception:
-                pass
+        _close_response_and_session(response)
 
 
 def _check_range_support_with_retry(url: str, max_retries: int = 2) -> bool:
@@ -516,8 +558,8 @@ def _check_range_support_with_retry(url: str, max_retries: int = 2) -> bool:
     for attempt in range(max_retries + 1):
         response = None
         try:
-            response = requests.head(
-                url, 
+            response = _safe_head(
+                url,
                 timeout=(DEFAULT_CONNECT_TIMEOUT, DEFAULT_READ_TIMEOUT),
                 headers=DOWNLOAD_HEADERS
             )
@@ -536,12 +578,8 @@ def _check_range_support_with_retry(url: str, max_retries: int = 2) -> bool:
             else:
                 logger.info(f"HEAD request failed after {max_retries + 1} attempts: {e}, trying GET request...")
         finally:
-            if response is not None:
-                try:
-                    response.close()
-                except Exception:
-                    pass
-    
+            _close_response_and_session(response)
+
     # HEAD请求失败，尝试使用GET请求检测（只读取响应头，不下载内容）
     session = None
     response = None
@@ -634,8 +672,7 @@ def _create_optimized_session() -> requests.Session:
     
     # 设置重试适配器
     from urllib3.util.retry import Retry
-    from requests.adapters import HTTPAdapter
-    
+
     # 配置重试策略
     retry_strategy = Retry(
         total=0,  # 在session层级不做重试，由外层控制
@@ -645,8 +682,8 @@ def _create_optimized_session() -> requests.Session:
         raise_on_status=False
     )
     
-    # 设置连接池
-    adapter = HTTPAdapter(
+    # 设置连接池；SafeHTTPAdapter 会在每次发送（含重定向每一跳）前校验目标地址
+    adapter = SafeHTTPAdapter(
         max_retries=retry_strategy,
         pool_connections=CONNECTION_POOL_SIZE,
         pool_maxsize=CONNECTION_POOL_MAXSIZE,
@@ -878,7 +915,11 @@ def _classify_download_error(error: Exception) -> str:
             return 'network'
         else:
             return 'server'
-    
+
+    # 重定向到非公网地址等：不可重试
+    if isinstance(error, UnsafeUrlError):
+        return 'fatal'
+
     if isinstance(error, (requests.exceptions.ConnectionError, 
                          requests.exceptions.Timeout,
                          requests.exceptions.ChunkedEncodingError)):

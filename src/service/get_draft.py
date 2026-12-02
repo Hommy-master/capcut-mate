@@ -1,6 +1,8 @@
 from exceptions import CustomException, CustomError
 from src.utils.logger import logger
 from src.utils import helper
+from src.utils.draft_id import is_valid_draft_id
+from src.utils.path_safety import is_within_directory
 from typing import List
 import config
 import os
@@ -64,7 +66,16 @@ def get_draft(draft_id: str) -> List[str]:
         logger.info("draft_id is empty")
         raise CustomException(CustomError.INVALID_DRAFT_URL)
 
+    # 只允许服务端生成的草稿 ID 格式，避免 ../、绝对路径等穿越到其它目录
+    if not is_valid_draft_id(draft_id):
+        logger.warning(f"invalid draft_id format: {draft_id!r}")
+        raise CustomException(CustomError.INVALID_DRAFT_URL)
+
     draft_dir = os.path.join(config.DRAFT_DIR, draft_id)
+    if not is_within_directory(config.DRAFT_DIR, draft_dir):
+        logger.warning(f"draft_dir escapes DRAFT_DIR: {draft_dir!r}")
+        raise CustomException(CustomError.INVALID_DRAFT_URL)
+
     if not os.path.exists(draft_dir):
         logger.info(f"draft_dir not exists: {draft_dir}")
         raise CustomException(CustomError.INVALID_DRAFT_URL)
