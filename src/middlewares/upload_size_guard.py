@@ -1,7 +1,6 @@
 # 上传请求体前置拦截中间件
-# Starlette 在进入路由前就会把整个 multipart 请求体写入磁盘（文件部分 >1MB 落盘，且无总量上限），
-# 端点内的体积校验太晚；这里按 Content-Length 提前拒绝。
-# 仅对携带真实 Content-Length 的客户端有效，分块传输编码/伪造请求头由 service 内的流式上限兜底。
+# 上传接口已改为流式中继（不落服务端磁盘），这里仍按 Content-Length 提前拒绝超限请求，省掉无谓传输。
+# 仅对携带真实 Content-Length 的客户端有效；分块传输编码/伪造请求头由 service 按实际读取字节数的上限兜底。
 from typing import Optional
 
 from fastapi import Request

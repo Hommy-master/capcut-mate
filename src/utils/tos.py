@@ -2,7 +2,7 @@
 import datetime
 import os
 import time
-from typing import Optional
+from typing import Any, Optional
 
 import config
 from exceptions import CustomError, CustomException
@@ -107,3 +107,111 @@ def tos_upload_file(
             key,
             elapsed,
         )
+
+
+class TosMultipartUploader:
+    """TOS 分片上传器：分片直接从内存上传，不在服务端落盘。"""
+
+    def __init__(self, client: Any, bucket: str, key: str, upload_id: str, expire_days: int) -> None:
+        self._client = client
+        self._bucket = bucket
+        self._key = key
+        self._upload_id = upload_id
+        self._expire_days = expire_days
+        self._parts: list[Any] = []
+
+    def upload_part(self, part_number: int, data: bytes) -> None:
+        try:
+            result = run_with_storage_retry(
+                lambda: self._client.upload_part(
+                    self._bucket,
+                    self._key,
+                    self._upload_id,
+                    part_number,
+                    content=data,
+                ),
+                context="TOS",
+            )
+        except CustomException:
+            raise
+        except Exception as e:
+            logger.error(f"TOS upload part {part_number} failed, key={self._key}: {e}")
+            raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "TOS upload failed")
+
+        etag = getattr(result, "etag", None)
+        if not etag:
+            logger.error(f"TOS upload part {part_number} missing ETag, key={self._key}")
+            raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "TOS upload failed")
+
+        from tos.models2 import CompletePart
+
+        self._parts.append(CompletePart(etag=etag, part_number=part_number))
+
+    def complete(self) -> str:
+        try:
+            run_with_storage_retry(
+                lambda: self._client.complete_multipart_upload(
+                    self._bucket,
+                    self._key,
+                    self._upload_id,
+                    self._parts,
+                ),
+                context="TOS",
+            )
+        except CustomException:
+            raise
+        except Exception as e:
+            logger.error(f"TOS complete multipart upload failed, key={self._key}: {e}")
+            raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "TOS upload failed")
+
+        from tos.enum import HttpMethodType
+
+        signed = self._client.pre_signed_url(
+            HttpMethodType.Http_Method_Get,
+            self._bucket,
+            self._key,
+            expires=self._expire_days * 24 * 3600,
+        )
+        signed_url = signed.signed_url
+        logger.info(
+            f"Generated TOS signed URL valid for {self._expire_days} day(s), URL: {signed_url[:100]}..."
+        )
+        return signed_url
+
+    def abort(self) -> None:
+        try:
+            self._client.abort_multipart_upload(self._bucket, self._key, self._upload_id)
+            logger.info(f"TOS multipart upload aborted, key={self._key}")
+        except Exception as e:
+            logger.warning(f"TOS abort multipart upload failed, key={self._key}: {e}")
+
+
+def create_tos_multipart_uploader(object_key: str, expire_days: int) -> TosMultipartUploader:
+    """创建 TOS 分片上传器（只初始化 UploadId，不上传数据）。"""
+    try:
+        import tos
+    except ImportError as e:
+        logger.error(f"TOS SDK import failed: {e}")
+        raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "TOS SDK not installed")
+
+    endpoint = _resolve_tos_endpoint()
+    client = tos.TosClientV2(
+        config.TOS_ACCESS_KEY_ID,
+        config.TOS_ACCESS_KEY_SECRET,
+        endpoint,
+        config.TOS_REGION,
+    )
+    try:
+        result = run_with_storage_retry(
+            lambda: client.create_multipart_upload(config.TOS_BUCKET_NAME, object_key),
+            context="TOS",
+        )
+    except Exception as e:
+        logger.error(f"TOS create multipart upload failed, key={object_key}: {e}")
+        raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "TOS upload failed")
+
+    upload_id = getattr(result, "upload_id", None)
+    if not upload_id:
+        logger.error(f"TOS create multipart upload missing upload_id, key={object_key}")
+        raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "TOS upload failed")
+    return TosMultipartUploader(client, config.TOS_BUCKET_NAME, object_key, upload_id, expire_days)

@@ -2,7 +2,7 @@
 import datetime
 import os
 import time
-from typing import Optional
+from typing import Any, Optional
 
 import config
 from exceptions import CustomError, CustomException
@@ -96,3 +96,99 @@ def oss_upload_file(
             key,
             elapsed,
         )
+
+
+class OssMultipartUploader:
+    """OSS 分片上传器：分片直接从内存上传，不在服务端落盘。"""
+
+    def __init__(self, bucket: Any, key: str, upload_id: str, expire_days: int) -> None:
+        self._bucket = bucket
+        self._key = key
+        self._upload_id = upload_id
+        self._expire_days = expire_days
+        self._parts: list[Any] = []
+
+    def upload_part(self, part_number: int, data: bytes) -> None:
+        try:
+            result = run_with_storage_retry(
+                lambda: self._bucket.upload_part(
+                    self._key,
+                    self._upload_id,
+                    part_number,
+                    data,
+                ),
+                context="OSS",
+            )
+        except CustomException:
+            raise
+        except Exception as e:
+            logger.error(f"OSS upload part {part_number} failed, key={self._key}: {e}")
+            raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "OSS upload failed")
+
+        etag = getattr(result, "etag", None)
+        if not etag:
+            logger.error(f"OSS upload part {part_number} missing ETag, key={self._key}")
+            raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "OSS upload failed")
+
+        from oss2.models import PartInfo
+
+        self._parts.append(PartInfo(part_number, etag))
+
+    def complete(self) -> str:
+        try:
+            run_with_storage_retry(
+                lambda: self._bucket.complete_multipart_upload(
+                    self._key,
+                    self._upload_id,
+                    self._parts,
+                ),
+                context="OSS",
+            )
+        except CustomException:
+            raise
+        except Exception as e:
+            logger.error(f"OSS complete multipart upload failed, key={self._key}: {e}")
+            raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "OSS upload failed")
+
+        signed_url = self._bucket.sign_url(
+            method="GET",
+            key=self._key,
+            expires=self._expire_days * 24 * 3600,
+        )
+        logger.info(
+            f"Generated OSS signed URL valid for {self._expire_days} day(s), URL: {signed_url[:100]}..."
+        )
+        return signed_url
+
+    def abort(self) -> None:
+        try:
+            self._bucket.abort_multipart_upload(self._key, self._upload_id)
+            logger.info(f"OSS multipart upload aborted, key={self._key}")
+        except Exception as e:
+            logger.warning(f"OSS abort multipart upload failed, key={self._key}: {e}")
+
+
+def create_oss_multipart_uploader(object_key: str, expire_days: int) -> OssMultipartUploader:
+    """创建 OSS 分片上传器（只初始化 UploadId，不上传数据）。"""
+    try:
+        import oss2
+    except ImportError as e:
+        logger.error(f"OSS SDK import failed: {e}")
+        raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "OSS SDK not installed")
+
+    auth = oss2.Auth(config.OSS_ACCESS_KEY_ID, config.OSS_ACCESS_KEY_SECRET)
+    bucket = oss2.Bucket(auth, config.OSS_ENDPOINT, config.OSS_BUCKET_NAME)
+    try:
+        result = run_with_storage_retry(
+            lambda: bucket.init_multipart_upload(object_key),
+            context="OSS",
+        )
+    except Exception as e:
+        logger.error(f"OSS init multipart upload failed, key={object_key}: {e}")
+        raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "OSS upload failed")
+
+    upload_id = getattr(result, "upload_id", None)
+    if not upload_id:
+        logger.error(f"OSS init multipart upload missing upload_id, key={object_key}")
+        raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "OSS upload failed")
+    return OssMultipartUploader(bucket, object_key, upload_id, expire_days)

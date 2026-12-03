@@ -17,7 +17,7 @@ from src.schemas.get_image_animations import GetImageAnimationsResponse
 from src.schemas.easy_create_material import EasyCreateMaterialResponse
 from src.schemas.save_draft import SaveDraftResponse
 from src.schemas.create_draft import CreateDraftResponse
-from fastapi import APIRouter, File, Form, Request, UploadFile, Depends
+from fastapi import APIRouter, Request, Depends
 import asyncio
 from src.schemas.create_draft import CreateDraftRequest, CreateDraftResponse
 from src.schemas.add_videos import AddVideosRequest, AddVideosResponse
@@ -780,22 +780,44 @@ def get_url(gur: GetUrlRequest) -> GetUrlResponse:
     return GetUrlResponse(output=output)
 
 
-@router.post(path="/upload_file", response_model=UploadFileResponse)
-def upload_file(
-    file: UploadFile = File(..., description="待上传文件（multipart/form-data 的 file 字段），单文件最大 500MB"),
-    apiKey: Optional[str] = Form(default=None, description="apiKey 必须是合法的 UUID 格式；可登录官网 https://jcaigc.cn/user-info 获取"),
-) -> UploadFileResponse:
+@router.post(
+    path="/upload_file",
+    response_model=UploadFileResponse,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file"],
+                        "properties": {
+                            "file": {
+                                "type": "string",
+                                "format": "binary",
+                                "description": "待上传文件，单文件最大 500MB",
+                            },
+                            "apiKey": {
+                                "type": "string",
+                                "description": "apiKey 必须是合法的 UUID；服务端开启校验时必填",
+                            },
+                        },
+                    }
+                }
+            },
+        }
+    },
+)
+async def upload_file(request: Request) -> UploadFileResponse:
     """
-    上传文件到对象存储（服务端中转，v1版本）
+    上传文件到对象存储（服务端流式中继，v1版本）
 
-    客户端以 multipart/form-data 提交文件，服务端中转上传到对象存储，上传成功后按文件体积
+    客户端以 multipart/form-data 提交文件（file 字段，单文件最大 500MB；apiKey 可选），
+    服务端边接收边分片上传到对象存储，不落服务端磁盘。上传成功后按文件体积
     （0.005 元/MB，单次最低 0.002 元）计费，并返回带签名的下载 URL，可直接传给 add_videos / add_images /
     add_audios 等接口使用。对象存储密钥全程留在服务端，不会下发给客户端。
     """
-    result = service.upload_file(
-        file=file,
-        api_key=apiKey
-    )
+    result = await service.upload_file(request=request)
 
     return UploadFileResponse(**result)
 

@@ -4,9 +4,9 @@ from typing import Optional
 import config
 from exceptions import CustomError, CustomException
 from src.utils.logger import logger
-from src.utils.cos import cos_upload_file
-from src.utils.oss import oss_upload_file
-from src.utils.tos import tos_upload_file
+from src.utils.cos import cos_upload_file, create_cos_multipart_uploader
+from src.utils.oss import oss_upload_file, create_oss_multipart_uploader
+from src.utils.tos import tos_upload_file, create_tos_multipart_uploader
 
 
 def _is_valid_storage_config(value: str) -> bool:
@@ -94,3 +94,44 @@ def upload_file(
             raise
         logger.error(f"Storage upload failed: {e}")
         raise CustomException(CustomError.INTERNAL_SERVER_ERROR, "Storage upload failed")
+
+
+def ensure_storage_configured() -> None:
+    """确认至少配置了一种对象存储；未配置时立即失败，避免读完请求体才发现。"""
+    if _is_cos_configured() or _is_oss_configured() or _is_tos_configured():
+        return
+    raise CustomException(
+        CustomError.INTERNAL_SERVER_ERROR,
+        "Neither COS, OSS nor TOS storage config is available",
+    )
+
+
+def create_streaming_uploader(object_key: str, expire_days: Optional[int] = None):
+    """
+    创建流式分片上传器：分片从内存直接写入对象存储，不落服务端磁盘。
+
+    选择策略与 upload_file 保持一致：COS 优先，其次 OSS，最后 TOS。
+
+    Args:
+        object_key: 对象存储 key
+        expire_days: 签名下载 URL 有效期；为 None 时取 config.VIDEO_GEN_RETENTION_DAYS
+    """
+    if expire_days is None:
+        expire_days = config.VIDEO_GEN_RETENTION_DAYS
+
+    if _is_cos_configured():
+        logger.info("Detected COS config, using COS streaming upload")
+        return create_cos_multipart_uploader(object_key=object_key, expire_days=expire_days)
+
+    if _is_oss_configured():
+        logger.info("COS config not found, fallback to OSS streaming upload")
+        return create_oss_multipart_uploader(object_key=object_key, expire_days=expire_days)
+
+    if _is_tos_configured():
+        logger.info("COS/OSS config not found, fallback to TOS streaming upload")
+        return create_tos_multipart_uploader(object_key=object_key, expire_days=expire_days)
+
+    raise CustomException(
+        CustomError.INTERNAL_SERVER_ERROR,
+        "Neither COS, OSS nor TOS storage config is available",
+    )

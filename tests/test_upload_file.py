@@ -118,3 +118,75 @@ def test_upload_file_forwards_object_key_to_oss_and_tos(upload_mocks) -> None:
     m_tos.assert_called_once_with(
         file_path="/y", expire_days=config.VIDEO_GEN_RETENTION_DAYS, object_key="k/b.mp4"
     )
+
+
+def test_create_streaming_uploader_prefers_cos(upload_mocks) -> None:
+    _, _, _, m_ic, m_io, m_it = upload_mocks
+    m_ic.return_value = True
+    m_io.return_value = True
+    m_it.return_value = True
+    from src.utils.upload_file import create_streaming_uploader
+
+    with patch("src.utils.upload_file.create_cos_multipart_uploader") as m_cos:
+        m_cos.return_value = object()
+        assert create_streaming_uploader("k/a.mp4") is m_cos.return_value
+        m_cos.assert_called_once_with(
+            object_key="k/a.mp4", expire_days=config.VIDEO_GEN_RETENTION_DAYS
+        )
+
+
+def test_create_streaming_uploader_fallback_oss(upload_mocks) -> None:
+    _, _, _, m_ic, m_io, m_it = upload_mocks
+    m_ic.return_value = False
+    m_io.return_value = True
+    m_it.return_value = True
+    from src.utils.upload_file import create_streaming_uploader
+
+    with patch("src.utils.upload_file.create_oss_multipart_uploader") as m_oss:
+        m_oss.return_value = object()
+        assert create_streaming_uploader("k/a.mp4") is m_oss.return_value
+        m_oss.assert_called_once_with(
+            object_key="k/a.mp4", expire_days=config.VIDEO_GEN_RETENTION_DAYS
+        )
+
+
+def test_create_streaming_uploader_fallback_tos(upload_mocks) -> None:
+    _, _, _, m_ic, m_io, m_it = upload_mocks
+    m_ic.return_value = False
+    m_io.return_value = False
+    m_it.return_value = True
+    from src.utils.upload_file import create_streaming_uploader
+
+    with patch("src.utils.upload_file.create_tos_multipart_uploader") as m_tos:
+        m_tos.return_value = object()
+        assert create_streaming_uploader("k/a.mp4") is m_tos.return_value
+        m_tos.assert_called_once_with(
+            object_key="k/a.mp4", expire_days=config.VIDEO_GEN_RETENTION_DAYS
+        )
+
+
+def test_create_streaming_uploader_without_storage_raises(upload_mocks) -> None:
+    _, _, _, m_ic, m_io, m_it = upload_mocks
+    m_ic.return_value = False
+    m_io.return_value = False
+    m_it.return_value = False
+    from src.utils.upload_file import create_streaming_uploader
+
+    with pytest.raises(CustomException) as ei:
+        create_streaming_uploader("k/a.mp4")
+    assert ei.value.err == CustomError.INTERNAL_SERVER_ERROR
+
+
+def test_ensure_storage_configured(upload_mocks) -> None:
+    _, _, _, m_ic, m_io, m_it = upload_mocks
+    from src.utils.upload_file import ensure_storage_configured
+
+    m_ic.return_value = False
+    m_io.return_value = False
+    m_it.return_value = False
+    with pytest.raises(CustomException) as ei:
+        ensure_storage_configured()
+    assert ei.value.err == CustomError.INTERNAL_SERVER_ERROR
+
+    m_it.return_value = True
+    ensure_storage_configured()
