@@ -22,6 +22,12 @@ CapCut Mate API 是一款完全**开源免费**、基于 FastAPI构建的剪映�
 
 ⭐ 如果您觉得这个项目对您有点帮助，麻烦点个 Star 支持一下！您的支持是我持续维护和改进项目的最大动力 😊
 
+## 代码签名策略（Code signing policy）
+
+Windows 版本使用 [SignPath.io](https://signpath.io) 进行代码签名，证书由 [SignPath Foundation](https://signpath.org) 提供。签名策略见 [CODE_SIGNING.md](CODE_SIGNING.md)，隐私政策见 [PRIVACY.md](PRIVACY.md)。
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
 ## 功能特点
 - 🎬 草稿管理：创建草稿、获取草稿、保存草稿
 - 🎥 素材添加：添加视频、音频、图片、贴纸、字幕、特效、遮罩等

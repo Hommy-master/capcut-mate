@@ -22,6 +22,12 @@ Flexible project usage: Can be **independently deployed**, or combined with **Co
 
 ⭐ If you find this project helpful, please give us a Star! Your support is the greatest motivation for me to continuously maintain and improve the project 😊
 
+## Code signing policy
+
+Windows releases are code signed with [SignPath.io](https://signpath.io); the certificate is provided by [SignPath Foundation](https://signpath.org). See [CODE_SIGNING.md](CODE_SIGNING.md) for the signing policy and [PRIVACY.md](PRIVACY.md) for the privacy policy.
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
 ## Features
 - 🎬 Draft Management: Create draft, get draft, save draft
 - 🎥 Material Addition: Add videos, audios, images, stickers, subtitles, effects, masks, etc.

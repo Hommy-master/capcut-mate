@@ -4,6 +4,19 @@ on:
   push:
     tags:
       - 'v*'  # 仅在推送 v 开头的 tag 时触发打包
+  workflow_dispatch:
+    inputs:
+      signing_policy:
+        description: 'SignPath signing policy (use test-signing for dry runs)'
+        type: choice
+        options:
+          - test-signing
+          - release-signing
+        default: test-signing
+      build_macos:
+        description: 'Also build macOS installers'
+        type: boolean
+        default: false
 
 jobs:
   # tag 推送时官方不评估 paths，用门禁 job 对比上一 v* tag
@@ -20,6 +33,11 @@ jobs:
       - name: 检查 desktop-client 是否有变更
         id: check
         run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "Manual run; will build."
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           CURRENT="${{ github.ref_name }}"
           PREV=$(git tag -l 'v*' --sort=-v:refname | grep -vxF "$CURRENT" | head -n1 || true)
           if [ -z "$PREV" ]; then
@@ -30,11 +48,12 @@ jobs:
           echo "Comparing $PREV..$GITHUB_SHA for desktop-client/ and workflow"
           if git diff --quiet "$PREV" "$GITHUB_SHA" -- \
               desktop-client/ \
+              .signpath/ \
               .github/workflows/desktop-client-dev.yml; then
-            echo "No changes in desktop-client/ or workflow; skip build."
+            echo "No changes in desktop-client/, .signpath/ or workflow; skip build."
             echo "desktop=false" >> "$GITHUB_OUTPUT"
           else
-            echo "desktop-client/ or workflow changed; will build."
+            echo "desktop-client/, .signpath/ or workflow changed; will build."
             echo "desktop=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -42,6 +61,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
     runs-on: windows-2022
+    permissions:
+      actions: read
+      contents: read
+    env:
+      SIGNPATH_POLICY: ${{ github.event_name == 'workflow_dispatch' && inputs.signing_policy || 'release-signing' }}
     steps:
       - name: 准备代码
         uses: actions/checkout@v4
@@ -64,11 +88,136 @@ jobs:
         env:
           GITHUB_REF: ${{ github.ref }}
 
-      - name: 创建 Windows 安装包
+      - name: 检查 SignPath 配置
+        shell: bash
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          set -euo pipefail
+          [ -n "${SIGNPATH_API_TOKEN:-}" ] || { echo "::error::缺少仓库 Secret SIGNPATH_API_TOKEN"; exit 1; }
+          [ -n "${SIGNPATH_ORGANIZATION_ID:-}" ] || { echo "::error::缺少仓库变量 SIGNPATH_ORGANIZATION_ID"; exit 1; }
+          echo "Signing policy: $SIGNPATH_POLICY"
+
+      - name: 构建未签名应用目录
         working-directory: ./desktop-client
         shell: bash
-        run: npm run build-win-installer
+        run: npm run build-win-unpacked
+
+      - name: 读取应用 exe 的 ProductVersion
+        id: app_version
+        working-directory: ./desktop-client
+        shell: pwsh
+        run: |
+          $exe = "dist/win-unpacked/剪映小助手.exe"
+          if (-not (Test-Path -LiteralPath $exe)) { throw "应用 exe 不存在：$exe" }
+          $v = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+          "app_version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "app ProductVersion = $v"
+
+      - name: 上传未签名应用 exe
+        id: upload-unsigned-app
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-app-unsigned
+          # win-unpacked 根目录只有应用主程序一个 exe
+          path: desktop-client/dist/win-unpacked/*.exe
+          if-no-files-found: error
+
+      - name: 提交应用 exe 签名请求
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: capcut-mate
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+          artifact-configuration-slug: windows-app
+          github-artifact-id: ${{ steps.upload-unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: desktop-client/dist/signed-app
+          parameters: |
+            version: "${{ steps.app_version.outputs.app_version }}"
+
+      - name: 替换为已签名应用 exe
+        working-directory: ./desktop-client
+        shell: pwsh
+        run: |
+          $signed = "dist/signed-app/剪映小助手.exe"
+          $target = "dist/win-unpacked/剪映小助手.exe"
+          if (-not (Test-Path -LiteralPath $signed)) { throw "签名产物不存在：$signed" }
+          Copy-Item -LiteralPath $signed -Destination $target -Force
+          Write-Host "Replaced $target with signed executable"
+
+      - name: 构建 NSIS 安装包（基于已签名应用）
+        working-directory: ./desktop-client
+        shell: bash
+        run: npm run build-win-installer-prepackaged
         timeout-minutes: 45
+
+      - name: 读取安装包 ProductVersion
+        id: installer_version
+        working-directory: ./desktop-client
+        shell: pwsh
+        run: |
+          $installer = "dist/capcut-mate-windows-x64-installer.exe"
+          if (-not (Test-Path -LiteralPath $installer)) { throw "安装包不存在：$installer" }
+          $v = (Get-Item -LiteralPath $installer).VersionInfo.ProductVersion
+          "installer_version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "installer ProductVersion = $v"
+
+      - name: 上传未签名安装包
+        id: upload-unsigned-installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer-unsigned
+          path: desktop-client/dist/capcut-mate-windows-x64-installer.exe
+          if-no-files-found: error
+
+      - name: 提交安装包签名请求
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: capcut-mate
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+          artifact-configuration-slug: windows-installer
+          github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: desktop-client/dist/signed-installer
+          parameters: |
+            version: "${{ steps.installer_version.outputs.installer_version }}"
+
+      - name: 替换为已签名安装包
+        working-directory: ./desktop-client
+        shell: pwsh
+        run: |
+          $signed = "dist/signed-installer/capcut-mate-windows-x64-installer.exe"
+          $target = "dist/capcut-mate-windows-x64-installer.exe"
+          if (-not (Test-Path -LiteralPath $signed)) { throw "签名产物不存在：$signed" }
+          Copy-Item -LiteralPath $signed -Destination $target -Force
+          Write-Host "Replaced $target with signed installer"
+
+      - name: 校验签名
+        working-directory: ./desktop-client
+        shell: pwsh
+        env:
+          SIGNPATH_POLICY: ${{ env.SIGNPATH_POLICY }}
+        run: |
+          $targets = @(
+            "dist/win-unpacked/剪映小助手.exe",
+            "dist/capcut-mate-windows-x64-installer.exe"
+          )
+          foreach ($t in $targets) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $t
+            Write-Host "$t -> Status=$($sig.Status), Signer=$($sig.SignerCertificate.Subject)"
+            if ($env:SIGNPATH_POLICY -eq "release-signing") {
+              if ($sig.Status -ne "Valid") { throw "release 签名校验失败：$t（$($sig.Status)）" }
+            } elseif ($sig.Status -in @("NotSigned", "HashMismatch")) {
+              throw "测试签名无效：$t（$($sig.Status)）"
+            }
+          }
 
       - name: 上传 Windows 安装包
         uses: actions/upload-artifact@v4
@@ -79,7 +228,9 @@ jobs:
 
   build-mac-arm64:
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: |
+      needs.changes.outputs.desktop == 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.build_macos)
     runs-on: macos-15
     steps:
       - name: 准备代码
@@ -190,7 +341,8 @@ jobs:
     if: |
       always() &&
       needs.changes.outputs.desktop == 'true' &&
-      needs.build-mac-arm64.result != 'cancelled'
+      needs.build-mac-arm64.result != 'cancelled' &&
+      (github.event_name != 'workflow_dispatch' || inputs.build_macos)
     runs-on: macos-15-intel
     steps:
       - name: 准备代码
@@ -309,6 +461,9 @@ jobs:
       - name: 下载全部安装包
         uses: actions/download-artifact@v4
         with:
+          # 只下载最终安装包，排除 windows-app-unsigned /
+          # windows-installer-unsigned 这些签名中间产物
+          pattern: '*-installer'
           path: release-assets
 
       - name: 整理发布文件
