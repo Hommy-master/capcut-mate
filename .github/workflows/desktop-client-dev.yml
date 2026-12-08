@@ -92,11 +92,11 @@ jobs:
         shell: bash
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
-          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
         run: |
           set -euo pipefail
           [ -n "${SIGNPATH_API_TOKEN:-}" ] || { echo "::error::缺少仓库 Secret SIGNPATH_API_TOKEN"; exit 1; }
-          [ -n "${SIGNPATH_ORGANIZATION_ID:-}" ] || { echo "::error::缺少仓库变量 SIGNPATH_ORGANIZATION_ID"; exit 1; }
+          [ -n "${SIGNPATH_ORGANIZATION_ID:-}" ] || { echo "::error::缺少仓库 Secret SIGNPATH_ORGANIZATION_ID"; exit 1; }
           echo "Signing policy: $SIGNPATH_POLICY"
 
       - name: 构建未签名应用目录
@@ -128,7 +128,7 @@ jobs:
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
           project-slug: capcut-mate
           signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
           artifact-configuration-slug: windows-app
@@ -178,7 +178,7 @@ jobs:
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
           project-slug: capcut-mate
           signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
           artifact-configuration-slug: windows-installer
