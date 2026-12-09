@@ -27,6 +27,9 @@ module.exports = {
     artifactName: "capcut-mate-windows-x64-installer.exe",
     // electron-builder 26：仅跳过代码签名，仍写入 exe 图标/元数据
     // （signAndEditExecutable:false 会连图标一起跳过）
+    // Windows 签名由 GitHub Actions 里的 SignPath 完成：先签 app exe，
+    // 再用 --prepackaged 打 NSIS 并签安装包；这里保持本地签名关闭，
+    // 避免和 SignPath 重复签名。
     signExecutable: false
   },
   nsis: {
