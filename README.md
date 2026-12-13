@@ -193,9 +193,9 @@ The following are the core interfaces provided by CapCut Mate API, supporting a 
 
 ### Cases
 
-Explore real-world workflow examples to learn how to integrate CapCut Mate with automation platforms like Coze and n8n:
+**[LiveMix Studio](https://github.com/Chyona/live-mixer)** is an open-source live clip workbench for live clipping, AI mix-cut, and talking-head editing. It transcribes streams, selects highlights with an LLM, cuts clips precisely, and generates CapCut drafts or rendered videos through CapCut Mate.
 
-👉 [View Cases](https://www.jcaigc.cn/cases)
+👉 [Explore more cases](https://www.jcaigc.cn/cases)
 
 ### Create Draft
 ```bash

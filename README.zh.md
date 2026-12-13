@@ -193,9 +193,9 @@ CapCut Mate 提供开箱即用的扣子插件。导入项目根目录的 `openap
 
 ### 案例
 
-查看完整的真实案例，了解如何将 CapCut Mate 接口与 Coze、n8n 等自动化平台结合使用：
+**[LiveMix Studio](https://github.com/Chyona/live-mixer)** 是一个开源的直播切片工作台，适用于直播切片、智能混剪、口播剪辑等场景。它通过语音转写、大模型选片与精确裁剪，借助 CapCut Mate 生成剪映草稿或直接渲染成片。
 
-👉 [访问案例](https://www.jcaigc.cn/cases)
+👉 [查看更多案例](https://www.jcaigc.cn/cases)
 
 ### 创建草稿
 ```bash
