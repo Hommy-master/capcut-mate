@@ -16,9 +16,13 @@ CapCut Mate API is a **completely open-source and free** Jianying draft automati
 Flexible project usage: Can be **independently deployed**, or combined with **Coze or n8n** to build **automated workflows**, and can also connect with Jianying to achieve **cloud rendering**, directly generating final videos from drafts.
 
 ## Project Resources
-- [⭐ Jianying Assistant Skill](https://github.com/Hommy-master/capcut-mate-skill)
-- [🔌 Jianying Assistant - Coze Plugin](https://www.coze.cn/store/plugin/7576197869707722771)
-- [🔗 Cases](https://www.jcaigc.cn/cases)
+
+| Resource | Description | Links |
+|----------|-------------|-------|
+| ⭐ **Jianying Assistant Skill** | Out-of-the-box video editing skill for large models. | [GitHub](https://github.com/Hommy-master/capcut-mate-skill) |
+| 🔌 **Coze Plugin** | Use CapCut Mate in Coze agents and workflows. | [Coze Store](https://www.coze.cn/store/plugin/7576197869707722771) · [Guide](coze.md) |
+| 🎬 **LiveMix Studio** | Open-source live clip workbench for live clipping, AI mix-cut, and talking-head editing; generates CapCut drafts or rendered videos through CapCut Mate. | [GitHub](https://github.com/Chyona/live-mixer) · [Website](https://gogoshine.com) |
+| 🔗 **Cases** | More real-world projects and workflows built with CapCut Mate. | [View Cases](https://www.jcaigc.cn/cases) |
 
 ⭐ If you find this project helpful, please give us a Star! Your support is the greatest motivation for me to continuously maintain and improve the project 😊
 
@@ -193,9 +197,9 @@ The following are the core interfaces provided by CapCut Mate API, supporting a 
 
 ### Cases
 
-**[LiveMix Studio](https://github.com/Chyona/live-mixer)** is an open-source live clip workbench for live clipping, AI mix-cut, and talking-head editing. It transcribes streams, selects highlights with an LLM, cuts clips precisely, and generates CapCut drafts or rendered videos through CapCut Mate.
+Explore real-world workflow examples to learn how to integrate CapCut Mate with automation platforms like Coze and n8n:
 
-👉 [Explore more cases](https://www.jcaigc.cn/cases)
+👉 [View Cases](https://www.jcaigc.cn/cases)
 
 ### Create Draft
 ```bash

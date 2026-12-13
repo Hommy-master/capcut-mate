@@ -16,9 +16,13 @@ CapCut Mate API 是一款完全**开源免费**、基于 FastAPI构建的剪映�
 项目使用灵活：既可独立部署，也可**结合 Coze 或 n8n 自动化工作流**，还能对接剪映实现**云渲染**，直接将草稿生成最终视频。
 
 ## 项目相关资源
-- [⭐ 剪映小助手 Skill](https://github.com/Hommy-master/capcut-mate-skill)
-- [🔌 剪映小助手-扣子插件](https://www.coze.cn/store/plugin/7576197869707722771)
-- [🔗 案例](https://www.jcaigc.cn/cases)
+
+| 资源 | 说明 | 链接 |
+|------|------|------|
+| ⭐ **剪映小助手 Skill** | 面向大模型的开箱即用视频剪辑技能。 | [GitHub](https://github.com/Hommy-master/capcut-mate-skill) |
+| 🔌 **扣子插件** | 在扣子智能体与工作流中使用 CapCut Mate。 | [扣子商店](https://www.coze.cn/store/plugin/7576197869707722771) · [集成指南](coze.md) |
+| 🎬 **LiveMix Studio** | 开源直播切片工作台，适用于直播切片、智能混剪、口播剪辑；通过 CapCut Mate 生成剪映草稿或直接渲染成片。 | [GitHub](https://github.com/Chyona/live-mixer) · [官网](https://gogoshine.com) |
+| 🔗 **案例** | 更多基于 CapCut Mate 构建的真实项目与工作流。 | [查看案例](https://www.jcaigc.cn/cases) |
 
 ⭐ 如果您觉得这个项目对您有点帮助，麻烦点个 Star 支持一下！您的支持是我持续维护和改进项目的最大动力 😊
 
@@ -193,9 +197,9 @@ CapCut Mate 提供开箱即用的扣子插件。导入项目根目录的 `openap
 
 ### 案例
 
-**[LiveMix Studio](https://github.com/Chyona/live-mixer)** 是一个开源的直播切片工作台，适用于直播切片、智能混剪、口播剪辑等场景。它通过语音转写、大模型选片与精确裁剪，借助 CapCut Mate 生成剪映草稿或直接渲染成片。
+查看完整的真实案例，了解如何将 CapCut Mate 接口与 Coze、n8n 等自动化平台结合使用：
 
-👉 [查看更多案例](https://www.jcaigc.cn/cases)
+👉 [访问案例](https://www.jcaigc.cn/cases)
 
 ### 创建草稿
 ```bash
