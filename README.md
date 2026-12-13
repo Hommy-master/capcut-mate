@@ -101,39 +101,18 @@ docker-compose pull && docker-compose up -d
 
 After deployment, access the API documentation at: http://localhost:30000/docs
 
-## One-Click Import Coze Plugin
+## Coze Workflow Integration
 
-1. Open Coze platform: https://coze.cn/home
+CapCut Mate ships with a ready-to-import Coze plugin. Import the `openapi.yaml` from the project root to use every Jianying capability as a tool in Coze agents and workflows, and build automated video creation pipelines without writing code.
 
-   ![Step 1](./assets/coze1.png)
-
-2. Add Plugin
-
-   ![Step 2](./assets/coze2.png)
-
-3. Import Plugin
-
-   ![Step 3](./assets/coze3.png)
-
-4. Upload the openapi.yaml file in the current project directory
-
-   ![Step 4](./assets/coze4.png)
-
-5. Complete file upload
-
-   ![Step 5](./assets/coze5.png)
-
-6. Complete logo replacement
-
-   ![Step 6](./assets/coze6.png)
-
-7. Enable Plugin
-
-   ![Step 7](./assets/coze7.png)
+👉 [Coze Workflow Integration Guide (中文)](./coze.md)
 
 ## API Documentation
 
 The following are the core interfaces provided by CapCut Mate API, supporting a complete video creation workflow:
+
+- Local Access: http://localhost:30000/docs
+- ReDoc Version: http://localhost:30000/redoc
 
 ### 🏗️ Draft Management
 | Interface | Function | Description | Documentation Link |
@@ -237,23 +216,9 @@ curl -X POST "http://localhost:30000/openapi/capcut-mate/v1/add_videos" \
 }'
 ```
 
-## API Documentation
-- Local Access: http://localhost:30000/docs
-- ReDoc Version: http://localhost:30000/redoc
-
 ## Jianying Assistant Client
 
 The Jianying Assistant client provides a convenient desktop interface. Here are the startup methods:
-
-### macOS Sandbox Permissions Guide
-
-When running on macOS, the application may request access permissions for specific folders. Please follow these steps:
-
-1. If permission prompts appear during the first run, allow the application to access the required folders
-2. For manual configuration, go to `System Preferences > Security & Privacy > Privacy > Folder Access`
-3. Ensure the CapCut Mate application is added to the allowed list
-
-For more details, please refer to the [macOS Sandbox Permissions Configuration Guide](./docs/macos_sandbox_setup.md).
 
 1. Install Dependencies
 
@@ -274,6 +239,14 @@ npm install --verbose
 npm run web:dev
 npm start
 ```
+
+### macOS Sandbox Permissions Guide
+
+When running on macOS, the application may request access permissions for specific folders. Please follow these steps:
+
+1. If permission prompts appear during the first run, allow the application to access the required folders
+2. For manual configuration, go to `System Preferences > Security & Privacy > Privacy > Folder Access`
+3. Ensure the CapCut Mate application is added to the allowed list
 
 ## Contact
 

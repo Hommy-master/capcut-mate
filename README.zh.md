@@ -13,7 +13,7 @@
 ## 项目简介
 CapCut Mate API 是一款完全**开源免费**、基于 FastAPI构建的剪映草稿自动化助手，支持**独立部署**。本项目专注于为大模型赋能基础视频编辑能力，提供开箱即用的视频剪辑 **Skills**，已将剪映核心功能全流程自动化。可直接对接大模型实现多样化智能视频剪辑，让普通用户也能快速制作出专业高级的视频作品。
 
-项目使用灵活：既可独立部署，也可**结合 Coze 或 n8n自动化工作流**，还能对接剪映实现**云渲染**，直接将草稿生成最终视频。
+项目使用灵活：既可独立部署，也可**结合 Coze 或 n8n 自动化工作流**，还能对接剪映实现**云渲染**，直接将草稿生成最终视频。
 
 ## 项目相关资源
 - [⭐ 剪映小助手 Skill](https://github.com/Hommy-master/capcut-mate-skill)
@@ -101,39 +101,18 @@ docker-compose pull && docker-compose up -d
 
 部署完成后，访问 API 文档：http://localhost:30000/docs
 
-## 一键导入扣子插件
+## 扣子工作流集成
 
-1. 打开扣子平台：https://coze.cn/home
+CapCut Mate 提供开箱即用的扣子插件。导入项目根目录的 `openapi.yaml`，即可在扣子智能体与工作流中调用全部剪映能力，无需编写代码即可搭建自动化视频创作链路。
 
-   ![步骤1](./assets/coze1.png)
-
-2. 添加插件
-
-   ![步骤2](./assets/coze2.png)
-
-3. 导入插件
-
-   ![步骤3](./assets/coze3.png)
-
-4. 上传当前工程目录下的openapi.yaml文件
-
-   ![步骤4](./assets/coze4.png)
-
-5. 完成文件上传
-
-   ![步骤5](./assets/coze5.png)
-
-6. 替换logo完成
-
-   ![步骤6](./assets/coze6.png)
-
-7. 启用插件
-
-   ![步骤7](./assets/coze7.png)
+👉 [扣子工作流集成指南](./coze.md)
 
 ## API 接口文档
 
 以下是 CapCut Mate API 提供的核心接口，支持完整的视频创作工作流程：
+
+- 本地访问：http://localhost:30000/docs
+- ReDoc 版本：http://localhost:30000/redoc
 
 ### 🏗️ 草稿管理
 | 接口 | 功能 | 描述 | 文档链接 |
@@ -166,7 +145,7 @@ docker-compose pull && docker-compose up -d
 |------|------|------|----------|
 | **add_effects** | 添加特效 | 添加视觉特效，如滤镜、边框、动态效果 | [📖 查看文档](./docs/add_effects.zh.md) |
 | **add_keyframes** | 关键帧动画 | 创建位置、缩放、旋转等属性动画 | [📖 查看文档](./docs/add_keyframes.zh.md) |
-| **add_masks** |遮罩效果 | 添加各种形状遮罩，控制画面可见区域 | [📖 查看文档](./docs/add_masks.zh.md) |
+| **add_masks** | 遮罩效果 | 添加各种形状遮罩，控制画面可见区域 | [📖 查看文档](./docs/add_masks.zh.md) |
 | **add_mask_keyframes** | 蒙版关键帧 | 为蒙版添加位置、大小、羽化、旋转关键帧 | [📖 查看文档](./docs/add_mask_keyframes.zh.md) |
 | **add_beauty** | 人像美化 | 添加美颜、美型、美妆、美体（磨皮/美白/瘦脸/小头等全套滑杆） | [📖 查看文档](./docs/add_beauty.zh.md) |
 
@@ -186,29 +165,29 @@ docker-compose pull && docker-compose up -d
 ### 🚀 快速工具
 | 接口 | 功能 | 描述 | 文档链接 |
 |------|------|------|----------|
-| **easy_create_material** |快速创建 | 一次性添加多种类型素材，简化创建流程 | [📖 查看文档](./docs/easy_create_material.zh.md) |
+| **easy_create_material** | 快速创建 | 一次性添加多种类型素材，简化创建流程 | [📖 查看文档](./docs/easy_create_material.zh.md) |
 
-### 📤素材上传
+### 📤 素材上传
 | 接口 | 功能 | 描述 | 文档链接 |
 |------|------|------|----------|
 | **upload_file** | 上传文件 | 服务端中转上传文件到对象存储（最大 500MB，0.005 元/MB，最低 0.002 元/次），返回带签名的可用 URL | [📖 查看文档](./docs/upload_file.zh.md) |
 
-### 🛠️工具类接口
-|接口 |功能 |描述 | 文档链接 |
+### 🛠️ 工具类接口
+| 接口 | 功能 | 描述 | 文档链接 |
 |------|------|------|----------|
-| **get_url** | 提取URL | 从输入内容中提取URL信息 | [📖 查看文档](./docs/get_url.zh.md) |
-| **search_sticker** |搜索贴纸 |根据关键词搜索贴纸素材 | [📖 查看文档](./docs/search_sticker.zh.md) |
-| **objs_to_str_list** | 对象转字符串列表 |将对象列表转换为字符串列表格式 | [📖 查看文档](./docs/objs_to_str_list.zh.md) |
-| **str_list_to_objs** | 字符串列表转对象 |将字符串列表转换为对象列表格式 | [📖 查看文档](./docs/str_list_to_objs.zh.md) |
-| **str_to_list** | 字符串转列表 |将字符串转换为列表格式 | [📖 查看文档](./docs/str_to_list.zh.md) |
+| **get_url** | 提取 URL | 从输入内容中提取 URL 信息 | [📖 查看文档](./docs/get_url.zh.md) |
+| **search_sticker** | 搜索贴纸 | 根据关键词搜索贴纸素材 | [📖 查看文档](./docs/search_sticker.zh.md) |
+| **objs_to_str_list** | 对象转字符串列表 | 将对象列表转换为字符串列表格式 | [📖 查看文档](./docs/objs_to_str_list.zh.md) |
+| **str_list_to_objs** | 字符串列表转对象 | 将字符串列表转换为对象列表格式 | [📖 查看文档](./docs/str_list_to_objs.zh.md) |
+| **str_to_list** | 字符串转列表 | 将字符串转换为列表格式 | [📖 查看文档](./docs/str_to_list.zh.md) |
 | **timelines** | 创建时间线 | 生成视频编辑所需的时间线配置 | [📖 查看文档](./docs/timelines.zh.md) |
-| **audio_timelines** |音频时间线 |根据音频时长计算时间线 | [📖 查看文档](./docs/audio_timelines.zh.md) |
-| **audio_infos** |音频信息 |根据URL和时间线生成音频信息 | [📖 查看文档](./docs/audio_infos.zh.md) |
-| **imgs_infos** | 图片信息 |根据URL和时间线生成图片信息 | [📖 查看文档](./docs/imgs_infos.zh.md) |
-| **caption_infos** | 字幕信息 |根据文本和时间线生成字幕信息 | [📖 查看文档](./docs/caption_infos.zh.md) |
-| **effect_infos** |特信息 | 根据名称和时间线生成特效信息 | [📖 查看文档](./docs/effect_infos.zh.md) |
+| **audio_timelines** | 音频时间线 | 根据音频时长计算时间线 | [📖 查看文档](./docs/audio_timelines.zh.md) |
+| **audio_infos** | 音频信息 | 根据 URL 和时间线生成音频信息 | [📖 查看文档](./docs/audio_infos.zh.md) |
+| **imgs_infos** | 图片信息 | 根据 URL 和时间线生成图片信息 | [📖 查看文档](./docs/imgs_infos.zh.md) |
+| **caption_infos** | 字幕信息 | 根据文本和时间线生成字幕信息 | [📖 查看文档](./docs/caption_infos.zh.md) |
+| **effect_infos** | 特效信息 | 根据名称和时间线生成特效信息 | [📖 查看文档](./docs/effect_infos.zh.md) |
 | **keyframes_infos** | 关键帧信息 | 根据配置生成关键帧信息 | [📖 查看文档](./docs/keyframes_infos.zh.md) |
-| **video_infos** |视信息信息 | 根据URL和时间线生成视频信息 | [📖 查看文档](./docs/video_infos.zh.md) |
+| **video_infos** | 视频信息 | 根据 URL 和时间线生成视频信息 | [📖 查看文档](./docs/video_infos.zh.md) |
 
 ## API 使用示例
 
@@ -237,23 +216,9 @@ curl -X POST "http://localhost:30000/openapi/capcut-mate/v1/add_videos" \
 }'
 ```
 
-## API 文档
-- 本地访问: http://localhost:30000/docs
-- ReDoc 版本: http://localhost:30000/redoc
-
 ## 剪映小助手客户端
 
 剪映小助手客户端提供了桌面端的便捷操作界面，以下是启动方法：
-
-### macOS 沙箱权限说明
-
-在 macOS 上运行时，应用可能会请求访问特定文件夹的权限。请按照以下步骤操作：
-
-1. 如果首次运行时出现权限提示，请允许应用访问所需文件夹
-2. 如需手动配置，请前往 `系统偏好设置 > 安全性与隐私 > 隐私 > 文件夹访问`
-3. 确保 CapCut Mate 应用已被添加到允许列表中
-
-更多详细信息，请参阅 [macOS 沙箱权限配置指南](./docs/macos_sandbox_setup.md)。
 
 1. 安装依赖
 
@@ -274,6 +239,14 @@ npm install --verbose
 npm run web:dev
 npm start
 ```
+
+### macOS 沙箱权限说明
+
+在 macOS 上运行时，应用可能会请求访问特定文件夹的权限。请按照以下步骤操作：
+
+1. 如果首次运行时出现权限提示，请允许应用访问所需文件夹
+2. 如需手动配置，请前往 `系统偏好设置 > 安全性与隐私 > 隐私 > 文件夹访问`
+3. 确保 CapCut Mate 应用已被添加到允许列表中
 
 ## 联系方式
 
