@@ -240,14 +240,6 @@ npm run web:dev
 npm start
 ```
 
-### macOS Sandbox Permissions Guide
-
-When running on macOS, the application may request access permissions for specific folders. Please follow these steps:
-
-1. If permission prompts appear during the first run, allow the application to access the required folders
-2. For manual configuration, go to `System Preferences > Security & Privacy > Privacy > Folder Access`
-3. Ensure the CapCut Mate application is added to the allowed list
-
 ## Contact
 
 | Type | Method | Description |
