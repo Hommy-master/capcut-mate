@@ -111,16 +111,16 @@ def deduct_user_points(api_key: str, points: float, desc: str, request_id: Optio
 
 def _extract_points_from_response(result: Dict[str, Any]) -> float:
     """
-    从响应中提取积分数据
-    
+    从响应中提取余额数据
+
     Args:
         result: API响应数据
-    
+
     Returns:
-        float: 积分值
-    
+        float: 余额值（单位：元）
+
     Raises:
-        CustomException: 积分数据格式错误时
+        CustomException: 余额数据格式错误时
     """
     try:
         points = result.get('data', {}).get('points', 0.0)
@@ -151,7 +151,7 @@ def _parse_api_response(response: requests.Response) -> Dict[str, Any]:
 
 def _call_user_api(method: str, endpoint: str, params: Optional[dict] = None, json_data: Optional[dict] = None, timeout: int = DEFAULT_API_TIMEOUT) -> Dict[str, Any]:
     """
-    调用用户积分相关API的通用方法
+    调用用户余额相关API的通用方法
     
     Args:
         method: HTTP方法 ('GET' 或 'POST')
