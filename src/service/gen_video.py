@@ -32,7 +32,7 @@ def gen_video(draft_url: str, apiKey: str = None) -> str:
             if not apiKey:  # 未传或空字符串
                 raise CustomException(CustomError.INVALID_APIKEY)
 
-            # 查询用户积分
+            # 查询用户余额（单位：元）
             user_points = get_user_points(apiKey)
         
             # 检查余额是否足够（需要大于 0）
