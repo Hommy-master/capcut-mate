@@ -74,8 +74,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
-          cache: 'npm'
-          cache-dependency-path: desktop-client/package-lock.json
+          # 关闭 npm 缓存：缓存按 git ref 隔离，每个 v* tag 会重复存一份。
 
       - name: 安装依赖并构建
         working-directory: ./desktop-client
@@ -122,6 +121,7 @@ jobs:
           name: windows-app-unsigned
           # win-unpacked 根目录只有应用主程序一个 exe
           path: desktop-client/dist/win-unpacked/*.exe
+          retention-days: 1
           if-no-files-found: error
 
       - name: 提交应用 exe 签名请求
@@ -172,6 +172,7 @@ jobs:
         with:
           name: windows-installer-unsigned
           path: desktop-client/dist/capcut-mate-windows-x64-installer.exe
+          retention-days: 1
           if-no-files-found: error
 
       - name: 提交安装包签名请求
@@ -224,6 +225,7 @@ jobs:
         with:
           name: windows-installer
           path: desktop-client/dist/capcut-mate-windows-x64-installer.exe
+          retention-days: 1
           if-no-files-found: error
 
   build-mac-arm64:
@@ -240,8 +242,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
-          cache: 'npm'
-          cache-dependency-path: desktop-client/package-lock.json
+          # 关闭 npm 缓存：缓存按 git ref 隔离，每个 v* tag 会重复存一份。
 
       - name: 安装依赖并构建
         working-directory: ./desktop-client
@@ -333,6 +334,7 @@ jobs:
         with:
           name: macos-arm64-installer
           path: desktop-client/dist/capcut-mate-macos-arm64-installer.dmg
+          retention-days: 1
           if-no-files-found: error
 
   # 等 arm64 公证结束后再跑 x64，降低同时打 Apple 公证接口导致超时的概率
@@ -352,8 +354,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
-          cache: 'npm'
-          cache-dependency-path: desktop-client/package-lock.json
+          # 关闭 npm 缓存：缓存按 git ref 隔离，每个 v* tag 会重复存一份。
 
       - name: 安装依赖并构建
         working-directory: ./desktop-client
@@ -445,6 +446,7 @@ jobs:
         with:
           name: macos-x64-installer
           path: desktop-client/dist/capcut-mate-macos-x64-installer.dmg
+          retention-days: 1
           if-no-files-found: error
 
   release:
@@ -485,3 +487,27 @@ jobs:
           overwrite: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 安装包只是运行内中转（build-* → release），发布完成后立即删除，
+  # 避免占用账号的 Actions 存储额度；retention-days: 1 作为兜底。
+  cleanup-artifacts:
+    name: Cleanup Artifacts
+    needs: [changes, build-windows, build-mac-arm64, build-mac-x64, release]
+    if: always() && needs.changes.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: 删除本次运行产生的 artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ids=$(gh api --paginate \
+            "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired == false) | .id')
+          for id in $ids; do
+            echo "删除 artifact $id"
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+          done
+

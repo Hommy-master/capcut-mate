@@ -105,5 +105,6 @@ jobs:
           file: ./Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # 不使用 GitHub Actions 缓存：type=gha 的缓存按 tag ref 隔离，
+          # 每个 tag 会新增一份 buildkit 缓存占用 Actions 存储。
+          no-cache: true
