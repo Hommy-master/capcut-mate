@@ -38,6 +38,9 @@ module.exports = {
     installerIcon: "assets/icons/logo.ico",
     uninstallerIcon: "assets/icons/logo.ico",
     shortcutName: "剪映小助手",
+    // 快捷方式与“安装完成后运行”默认带上 --no-stdio-init，
+    // 规避系统 NUL 设备不可用时 Electron 启动即 FATAL 的问题。
+    include: "scripts/installer.nsh",
   },
   mac: {
     icon: "assets/icons/logo.icns",
