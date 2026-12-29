@@ -17,6 +17,10 @@ on:
         description: 'Also build macOS installers'
         type: boolean
         default: false
+      sign_windows:
+        description: 'Sign Windows artifacts with SignPath'
+        type: boolean
+        default: false
 
 jobs:
   # tag 推送时官方不评估 paths，用门禁 job 对比上一 v* tag
@@ -65,6 +69,7 @@ jobs:
       actions: read
       contents: read
     env:
+      SIGN_WINDOWS: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_windows || false }}
       SIGNPATH_POLICY: ${{ github.event_name == 'workflow_dispatch' && inputs.signing_policy || 'release-signing' }}
     steps:
       - name: 准备代码
@@ -88,6 +93,7 @@ jobs:
           GITHUB_REF: ${{ github.ref }}
 
       - name: 检查 SignPath 配置
+        if: env.SIGN_WINDOWS == 'true'
         shell: bash
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -105,6 +111,7 @@ jobs:
 
       - name: 读取应用 exe 的 ProductVersion
         id: app_version
+        if: env.SIGN_WINDOWS == 'true'
         working-directory: ./desktop-client
         shell: pwsh
         run: |
@@ -116,6 +123,7 @@ jobs:
 
       - name: 上传未签名应用 exe
         id: upload-unsigned-app
+        if: env.SIGN_WINDOWS == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: windows-app-unsigned
@@ -125,6 +133,7 @@ jobs:
           if-no-files-found: error
 
       - name: 提交应用 exe 签名请求
+        if: env.SIGN_WINDOWS == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -140,6 +149,7 @@ jobs:
             version: "${{ steps.app_version.outputs.app_version }}"
 
       - name: 替换为已签名应用 exe
+        if: env.SIGN_WINDOWS == 'true'
         working-directory: ./desktop-client
         shell: pwsh
         run: |
@@ -149,7 +159,7 @@ jobs:
           Copy-Item -LiteralPath $signed -Destination $target -Force
           Write-Host "Replaced $target with signed executable"
 
-      - name: 构建 NSIS 安装包（基于已签名应用）
+      - name: 构建 NSIS 安装包
         working-directory: ./desktop-client
         shell: bash
         run: npm run build-win-installer-prepackaged
@@ -157,6 +167,7 @@ jobs:
 
       - name: 读取安装包 ProductVersion
         id: installer_version
+        if: env.SIGN_WINDOWS == 'true'
         working-directory: ./desktop-client
         shell: pwsh
         run: |
@@ -168,6 +179,7 @@ jobs:
 
       - name: 上传未签名安装包
         id: upload-unsigned-installer
+        if: env.SIGN_WINDOWS == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer-unsigned
@@ -176,6 +188,7 @@ jobs:
           if-no-files-found: error
 
       - name: 提交安装包签名请求
+        if: env.SIGN_WINDOWS == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -191,6 +204,7 @@ jobs:
             version: "${{ steps.installer_version.outputs.installer_version }}"
 
       - name: 替换为已签名安装包
+        if: env.SIGN_WINDOWS == 'true'
         working-directory: ./desktop-client
         shell: pwsh
         run: |
@@ -201,6 +215,7 @@ jobs:
           Write-Host "Replaced $target with signed installer"
 
       - name: 校验签名
+        if: env.SIGN_WINDOWS == 'true'
         working-directory: ./desktop-client
         shell: pwsh
         env:
